@@ -34,13 +34,58 @@ dp-rag 是一个面向本地生活团购券/代金券客服场景的智能问答
 
 ### 核心功能
 
-- **Java 与 Python 融合**：Java 侧通过 `AiChatController` 提供 `POST /ai/chat`，使用 `RestTemplate` 调用本机 Python RAG 服务；Nginx 统一代理 `/api`。
-- **登录态与权限隔离**：Java 从 `authorization` token 经 Redis 解析 `UserHolder`，将用户 ID 注入 RAG；游客传空用户标识，只能回答券规则问题。
-- **意图路由与取数**：基于 LangGraph 编排 `route → search → generate → verify → repair`；取数优先查询 MySQL 券表与订单表，证据不足时进入 Milvus 混合检索。
-- **混合检索**：1024 维稠密向量（`qwen3.7-text-embedding-flash`）+ Milvus 内置 BM25，RRF 融合后使用 `qwen3-rerank` 精排；支持自定义 jieba 词典和最多 3 跳 Self-RAG 式补检索。
-- **答案校验**：六条硬规则 + 独立 LLM Judge 校验引用、金额/时效出处、反问与内部编号；有效期由代码结合支付时间计算。
-- **秒杀与缓存**：Redis + Lua 原子扣减库存、Redisson 分布式锁、RocketMQ 异步创建订单，并支持店铺缓存与秒杀数据预热。
-- **前端集成**：首页和个人主页提供客服入口；智能客服页面支持登录态昵称/头像同步、来源页返回、预设问题题库随机展示与移动端单行自适应。
+#### 1. Java 与 Python 双服务协作
+
+- Java 后端 `dianping` 在原有 Spring Boot 业务接口之外新增 `AiChatController`，对外提供 `POST /ai/chat`，作为前端统一调用的智能客服聚合接口。
+- Java 侧通过 `RestTemplate` 调用本机 Python FastAPI RAG 服务，`application.yaml` 中配置连接超时 1 秒、读取超时 8 秒；RAG 异常或不可用时返回「客服暂时不可用，请稍后再试」，不会影响店铺、优惠券、秒杀、笔记等原有业务流程。
+- Python RAG 服务只监听 `127.0.0.1:8000`，不直接暴露给浏览器；浏览器请求由 Nginx 通过 `/api` 统一反向代理到 Java `8081`，再由 Java 转发到 Python `8000`。
+- Java 与 Python 共用同一份 MySQL 数据库：Java 负责业务写入与登录态，Python 通过 `tb_shop`、`tb_voucher`、`tb_seckill_voucher`、`tb_voucher_order` 读取券、店铺与订单数据，保证两侧券号、订单号和门店信息一致。
+
+#### 2. 用户身份与权限隔离
+
+- 登录、登出、token 续期等账号能力由 Java 侧负责；登录时服务端将用户信息写入 Redis，前端只保存 token。
+- `/ai/chat` 不信任前端传入的用户 ID。Java 从请求头 `authorization` 中取 token，经 Redis 解析出 `UserHolder` 后得到当前用户 ID，再以 `user_id` 注入发给 Python RAG 的请求。
+- 游客访问 `/ai/chat` 时传入空用户标识：可以正常咨询团购券规则，但涉及「我的订单」「我买的券」等问题时会返回未登录提示，不查询任何订单数据。
+- 登录用户查询订单时，Python 工具层强制按服务端注入的 `user_id` 过滤，不接受问题文本里伪造身份；验证码、密码等敏感字段不会传给 RAG。
+
+#### 3. 智能客服 RAG 处理链路
+
+Python 侧使用 LangGraph 编排智能客服流程：
+
+```text
+route ──CHITCHAT──▶ generate ──▶ END
+      ──REFUSE────▶ reply_refuse ──▶ END
+      ──SEARCH────▶ search ──▶ generate ──▶ verify
+                                         ├── 通过 ──▶ END
+                                         ├── 重写答案 ──▶ verify
+                                         ├── 抽取式兜底 ──▶ verify
+                                         └── 仍不通过 ──▶ 转人工回复
+```
+
+- **路由节点 `route`**：三分类判断用户问题应该走 `CHITCHAT`、`SEARCH` 还是 `REFUSE`，同时抽取门店/券名实体、生成规范化查询，并结合置信度阈值、规则兜底、池内实体覆盖层和路由缓存保证判定稳定。
+- **输入护栏**：在调用模型前通过纯函数检测提示词注入、越权身份声明等明显异常请求，命中后直接进入拒答出口；登记过的门店名、券名由数据库动态读取，避免依赖手工维护的问题词表。
+- **取数节点 `search`**：优先以低成本查 MySQL 券表和订单表，再判断现有证据是否足以回答；证据不足时进入 Milvus 条款检索。取数结果包含券身份、订单状态、引用编号和检索轨迹，供生成和校验使用。
+- **工具化查询**：RAG 提供只读工具 `get_vouchers`、`get_orders`、`search_kb`：前者查询券目录与门店信息，`get_orders` 按当前用户查询订单，`search_kb` 按券号、店名或全库检索条款；身份和查询范围由服务端约束。
+- **混合检索**：使用 Milvus standalone 保存 275 个条款切片，稠密路使用 1024 维 `qwen3.7-text-embedding-flash` 向量，稀疏路使用 Milvus 内置 BM25；两路结果经 RRF 融合后用 `qwen3-rerank` 精排。
+- **中文分词与数据治理**：稀疏检索使用 jieba 搜索模式关闭 HMM，并把券名、门店名写入自定义词典推送到 Milvus；离线入库流程支持 MinerU 文档解析、切片去重、券号映射、正文编号清理和 PII 脱敏。
+- **多跳补检索**：检索层采用 Self-RAG 式充分性判断，证据不足时改写查询继续检索，候选累积，最多执行 3 轮（默认 `top_k=5`、`rrf_k=60`）；对用户点名的券还提供 `run_cover` 保底召回。
+- **生成节点 `generate`**：把券身份、订单行、条款原文和检索结果组织成带引用编号的证据块，模型只依据证据回答；有效期、截止日等时效结论由代码根据条款和支付时间计算后写入证据，避免模型自行算日期。
+- **校验与修复**：`verify` 先执行非空、引用、反问、金额/时效出处、内部编号等硬规则，再调用独立 LLM Judge 检查说反、编造与关键信息缺失；不通过时依次尝试答案重写、抽取式兜底，仍不通过才转人工话术。
+- **会话管理**：FastAPI 层使用内存 `SessionStore` 维护会话，最多保留最近 5 轮问答，支持基于上一轮实体和指代的追问；服务重启后会话丢失属于可接受降级。
+
+#### 4. 点评业务能力
+
+- **店铺模块**：支持店铺类型列表、按类型/距离查询门店、店铺详情与营业时间展示；使用 Redis GEO 做门店距离查询，并配合逻辑过期缓存降低数据库压力。
+- **券与秒杀模块**：支持店铺优惠券列表、代金券/套餐券展示、折扣与有效期展示；秒杀券通过 Redis + Lua 脚本原子判断库存与一人一单，Redisson 分布式锁保证并发下单安全，RocketMQ 异步消费创建订单，避免同步下单阻塞。
+- **点评社区模块**：支持探店笔记发布、笔记列表/详情、点赞、评论、关注与关注流；用户登录、登出、签到、token 续期和图片上传均可在后端完成。
+- **缓存与预热**：店铺详情缓存、秒杀库存、已下单用户集合由 `warmUp` 测试一次性预热，保证 Redis 重启后页面和秒杀链路快速恢复。
+
+#### 5. 前端客服集成
+
+- 在首页右上角增加客服图标，在个人主页退出登录按钮左侧增加客服按钮，点击进入智能客服页面；退出客服时会根据来源返回首页或个人主页。
+- 智能客服页面支持展示当前登录昵称与头像，未登录时展示默认头像；用户消息头像与账号头像同步。
+- 预设问题使用题库随机抽取，按屏幕宽度动态计算单行可容纳数量，放不下时自动减少展示条数而不换行；用户开始提问后自动收起预设问题。
+- 对话页面使用同一套 `Result` 协议适配 Java `/api/ai/chat` 返回，展示回答正文、引用券信息和拒答/登录提示，同时支持游客直接提问。
 
 ## 目录结构
 
@@ -52,7 +97,7 @@ dp-rag/
 │       ├── main/java/com/dianping/
 │       ├── main/resources/   # application.yaml、Lua 脚本、Mapper、SQL
 │       └── test/java/com/dianping/
-├── RAG_project/              # Python RAG 服务（端口 8000）
+├── RAG/                      # Python RAG 服务（端口 8000）
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── .env.example
@@ -199,10 +244,10 @@ mqbroker -n 127.0.0.1:9876
 
 ### 3. 配置并启动 Python RAG 服务
 
-进入 `RAG_project`：
+进入 `RAG`：
 
 ```bash
-cd RAG_project
+cd RAG
 ```
 
 复制环境配置并填写真实值：

@@ -30,11 +30,11 @@ __pycache__/
 **/application-local.yaml
 
 # RAG 派生产物（可由 raw 语料重新生成）
-RAG_project/src/data/build/*
-!RAG_project/src/data/build/chunks.jsonl
-!RAG_project/src/data/build/voucher_id_map.json
-RAG_project/src/data/*.db
-RAG_project/src/data/raw_v*/
-RAG_project/eval/reports/
-RAG_project/.tmpcheck/
-RAG_project/.tmpgen/
+RAG/src/data/build/*
+!RAG/src/data/build/chunks.jsonl
+!RAG/src/data/build/voucher_id_map.json
+RAG/src/data/*.db
+RAG/src/data/raw_v*/
+RAG/eval/reports/
+RAG/.tmpcheck/
+RAG/.tmpgen/

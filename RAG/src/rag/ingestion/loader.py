@@ -37,7 +37,7 @@ from mineru import MinerU
 from rag.config import (HTML_SUFFIXES, MINERU_SUFFIXES, RAW_DIR,
                         category_of, settings)
 
-# src/rag/ingestion/loader.py -> parents[3] = RAG_project
+# src/rag/ingestion/loader.py -> parents[3] = RAG
 DATA = Path(__file__).resolve().parents[3] / "src" / "data"
 RAW = RAW_DIR
 # 解析生成的 md 属于派生产物，与 chunks.jsonl 一并存放在 build/ 下
