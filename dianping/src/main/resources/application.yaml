@@ -1,0 +1,44 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: dianping
+  datasource:
+    driver-class-name: com.mysql.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:dianping}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+  redis:
+    host: ${REDIS_HOST:127.0.0.1}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    lettuce:
+      pool:
+        max-active: 10
+        max-idle: 10
+        min-idle: 1
+        time-between-eviction-runs: 10s
+  mvc:
+    pathmatch:
+      # Boot 2.6 起默认改用 PathPatternParser，这里退回 AntPathMatcher，保持 2.3 时代的路径匹配行为
+      matching-strategy: ant_path_matcher
+  jackson:
+    default-property-inclusion: non_null # JSON处理时忽略非空字段
+mybatis-plus:
+  type-aliases-package: com.dianping.entity # 别名扫描包
+rag:
+  # Python RAG 服务（FastAPI）。只监听本机，不经 nginx 对外暴露。
+  base-url: http://127.0.0.1:8000
+  connect-timeout-ms: 1000
+  # 端到端 P95 约 2s，多跳检索更长；留足读取超时，避免误判为不可用
+  read-timeout-ms: 8000
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: seckill-order-producer
+    send-message-timeout: 3000
+  topic:
+    seckill-order: seckill-order-topic
+logging:
+  level:
+    com.dianping: debug

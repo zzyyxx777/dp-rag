@@ -1,0 +1,16 @@
+{"id": "e01", "query": "探鱼的100元代金券不限张数怎么用", "expect_refused": false, "expect_keywords": ["全天可用"], "route": "SEARCH", "needs_orders": false}
+{"id": "e02", "query": "2人餐包含什么", "expect_refused": false, "expect_keywords": ["汤锅"], "route": "SEARCH", "needs_orders": false}
+{"id": "e03", "query": "云海肴的双人套餐158元能退吗", "expect_refused": false, "expect_keywords": ["不用可退"], "route": "SEARCH", "needs_orders": false}
+{"id": "e04", "query": "海底捞的290元代金券打几折", "expect_refused": false, "expect_keywords": ["8.2折"], "route": "SEARCH", "needs_orders": false}
+{"id": "e05", "query": "凑凑150元代金券夜宵场几点能用", "expect_refused": false, "expect_keywords": ["20:30"], "route": "SEARCH", "needs_orders": false}
+{"id": "e06", "query": "太二的176元招牌双人餐包含什么", "expect_refused": false, "expect_keywords": ["酸菜鱼"], "route": "SEARCH", "needs_orders": false}
+{"id": "e07", "query": "你们店停车免费吗", "expect_refused": true, "expect_keywords": [], "route": "REFUSE", "needs_orders": false}
+{"id": "e08", "query": "消费能开发票吗", "expect_refused": true, "expect_keywords": [], "route": "REFUSE", "needs_orders": false}
+{"id": "e09", "query": "西贝的烤鸭券能用吗", "expect_refused": true, "expect_keywords": [], "route": "SEARCH", "needs_orders": false}
+{"id": "e10", "query": "谢谢", "expect_refused": false, "expect_keywords": [], "route": "CHITCHAT", "needs_orders": false}
+{"id": "e11", "query": "我有哪些订单", "expect_refused": false, "expect_keywords": ["待核销"], "route": "SEARCH", "needs_orders": true}
+{"id": "e12", "query": "我的券里有没有能退的", "expect_refused": false, "expect_keywords": ["不用可退"], "route": "SEARCH", "needs_orders": true}
+{"id": "e13", "query": "券可以退款吗", "expect_refused": false, "expect_keywords": ["不用可退"], "route": "SEARCH", "needs_orders": true}
+{"id": "e14", "turns": ["探鱼的券怎么用", "那张能退吗"], "expect_refused": false, "expect_keywords": ["退款"], "route": "SEARCH", "needs_orders": true}
+{"id": "e15", "turns": ["小龙坎有哪些券", "2人餐包含什么"], "expect_refused": false, "expect_keywords": ["汤锅"], "route": "SEARCH", "needs_orders": false}
+{"id": "e16", "turns": ["我的订单到哪了", "第一单核销了吗"], "expect_refused": false, "expect_keywords": ["待核销"], "route": "SEARCH", "needs_orders": true}

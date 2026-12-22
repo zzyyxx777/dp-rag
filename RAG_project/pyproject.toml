@@ -1,0 +1,22 @@
+[project]
+name = "rag-project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "zyx" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.2",
+    "jieba>=0.42.1",
+    "langchain-text-splitters>=1.2.0",
+    "langgraph>=1.2.25",
+    "mineru-open-sdk>=0.2.5",
+    "openai>=3.65.0",
+    "pydantic-settings>=2.16.4",
+    "pymilvus>=3.0.4",
+    "pymysql>=1.2.4",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.55.0",
+]

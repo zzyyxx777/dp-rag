@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>智能客服</title>
+<style>
+  :root {
+    --bg: #f7f7f8;
+    --surface: #ffffff;
+    --ink: #1f2328;
+    --ink-soft: #4b5158;
+    --muted: #8a9099;
+    --line: #e7e7ea;
+    --line-soft: #f0f0f2;
+    --accent: #23262b;
+    --warn: #b4761a;
+    --radius: 14px;
+    --thread: 720px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- 顶栏：只有标题，不放导航和状态 ---------- */
+  header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px max(20px, calc((100% - var(--thread)) / 2));
+    border-bottom: 1px solid var(--line-soft);
+    background: rgba(247, 247, 248, 0.86);
+    backdrop-filter: saturate(180%) blur(12px);
+    -webkit-backdrop-filter: saturate(180%) blur(12px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+  }
+
+  /* ---------- 右上角身份 ---------- */
+  /* 头像用纯 SVG 画的，不引外部图片：前端是零依赖单页，多一个请求就多一个
+     挂掉的点，而且离线打开时图会裂。 */
+  .me-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .avatar {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #e9eaee;
+  }
+
+  .me-id {
+    font-size: 12.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2px;
+  }
+
+  /* ---------- 消息流 ---------- */
+  main {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+    padding: 28px max(20px, calc((100% - var(--thread)) / 2)) 8px;
+  }
+
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 22px;
+    /* **必须撑满**：flex 容器默认宽度由内容决定，不写 width 的话整行只有气泡
+       那么宽，`justify-content` 没有可分配的空隙，用户消息就贴在左边了。 */
+    width: 100%;
+  }
+
+  /* 用户靠右、机器人靠左。头像始终在外侧：机器人头像贴左边，用户头像贴右边。
+     row-reverse 把视觉顺序倒过来，所以「靠右」在这里要写 flex-start ——
+     row-reverse 的主轴起点在右边，flex-start 才是屏幕右侧。 */
+  .row.me {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+
+  .row.bot { justify-content: flex-start; }
+
+  /* ---------- 对话头像 ---------- */
+  /* 和顶栏头像是同一套画法，只是尺寸小一号、配色分开：机器人用浅蓝底，
+     用户用浅灰底 + 顶栏同一个灰人形，视觉上是「同一个人」。 */
+  .ava {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    margin-top: 2px;
+    border-radius: 50%;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .bubble {
+    max-width: calc(86% - 40px);
+    padding: 11px 15px;
+    border-radius: var(--radius);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .me .bubble {
+    background: var(--accent);
+    color: #fff;
+    border-bottom-right-radius: 5px;
+  }
+
+  .bot .bubble {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 5px;
+  }
+
+  .bot .bubble.refused {
+    background: #fdfaf4;
+    border-color: #f0e2c8;
+    color: #6b5326;
+  }
+
+  .bot .bubble.error {
+    background: #fdf5f5;
+    border-color: #f0cfcd;
+    color: #8d3330;
+  }
+
+  /* 打字指示 */
+  .typing {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px 2px;
+  }
+
+  .typing i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c3c7cd;
+    animation: blink 1.2s infinite ease-in-out;
+  }
+
+  .typing i:nth-child(2) { animation-delay: 0.15s; }
+  .typing i:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes blink {
+    0%, 60%, 100% { opacity: 0.28; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-2px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .typing i { animation: none; opacity: 0.6; }
+    main { scroll-behavior: auto; }
+  }
+
+  /* ---------- 开场问候 ---------- */
+  /* 不用居中空状态：进来先是一条机器人消息，把人设和能做什么讲清楚。
+     预设问题**不放在气泡里**——它在输入框上方，和「要发送的内容」待在一起，
+     语义上更对，也不会把问候撑成一大坨。 */
+  .intro .bubble {
+    max-width: calc(100% - 40px);
+    padding: 15px 18px;
+  }
+
+  .intro-title {
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+
+  .intro-body {
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .intro-body p {
+    margin: 0 0 8px;
+  }
+
+  .intro-body p:last-child { margin-bottom: 0; }
+
+  /* ---------- 预设问题（输入框上方） ---------- */
+  #suggest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 9px;
+  }
+
+  /* 收起时整块不占位。用 [hidden] 而不是删节点，是为了以后要「重新给出建议」
+     还能拿回来。 */
+  #suggest[hidden] { display: none; }
+
+  .chip {
+    padding: 7px 13px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, transform 0.15s;
+  }
+
+  .chip:hover {
+    border-color: #cfd3d8;
+    color: var(--ink);
+  }
+
+  .chip:active { transform: scale(0.98); }
+
+  /* ---------- 输入区 ---------- */
+  footer {
+    flex: none;
+    padding: 10px max(20px, calc((100% - var(--thread)) / 2))
+      max(14px, env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 72%, rgba(247, 247, 248, 0));
+  }
+
+  .composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 8px 8px 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(20, 20, 24, 0.04);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .composer:focus-within {
+    border-color: #c9ced6;
+    box-shadow: 0 2px 8px rgba(20, 20, 24, 0.06);
+  }
+
+  textarea {
+    flex: 1 1 auto;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    line-height: 1.55;
+    max-height: 140px;
+    padding: 6px 0;
+  }
+
+  textarea::placeholder { color: #a8adb5; }
+
+  #send {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.12s;
+  }
+
+  #send:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+
+  #send:not(:disabled):active { transform: scale(0.94); }
+
+  .hint {
+    margin-top: 7px;
+    text-align: center;
+    font-size: 11.5px;
+    color: #a8adb5;
+  }
+
+  .hint b { font-weight: 400; color: var(--muted); }
+
+  @media (max-width: 640px) {
+    body { font-size: 14.5px; }
+    header { padding: 12px 16px; }
+    main { padding: 20px 16px 4px; }
+    footer { padding: 8px 12px max(12px, env(safe-area-inset-bottom)); }
+    .bubble { max-width: calc(92% - 40px); }
+    .intro .bubble { max-width: calc(100% - 40px); }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">智能客服</div>
+    <div class="me-box">
+      <span class="me-id" id="me-id"></span>
+      <span class="avatar" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect width="28" height="28" fill="#e9eaee"/>
+          <circle cx="14" cy="11" r="4.2" fill="#a9afb8"/>
+          <path d="M5.6 24c1.1-4.1 4.4-6.4 8.4-6.4s7.3 2.3 8.4 6.4"
+            stroke="#a9afb8" stroke-width="3.2" stroke-linecap="round"/>
+        </svg>
+      </span>
+    </div>
+  </header>
+
+  <main id="thread">
+    <!-- 开场问候由脚本插入（intro()），这里留空 -->
+  </main>
+
+  <footer>
+    <!-- 预设问题在这里：和输入框贴在一起，不在对话气泡里 -->
+    <div id="suggest"></div>
+    <div class="composer">
+      <textarea id="input" rows="1" maxlength="500"
+        placeholder="例如：小龙坎的2人餐要提前预约吗"></textarea>
+      <button id="send" disabled aria-label="发送">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M8 13V3M8 3L3.5 7.5M8 3l4.5 4.5" stroke="currentColor"
+            stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="hint">Enter发送 <b>·</b> Shift + Enter换行</div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // 提问者身份。正式链路由 Java 登录态注入（`POST /ai/chat` → `/chat` 的 `user_id`）；
+  // 本页面是调试前端，不带登录态，默认按「未登录」提问：券规则类问题正常回答，
+  // 涉及订单的问题会得到「未登录，请登录后再查」。
+  // 需要以某个用户身份调试时，在地址后加 `?user_id=5`（Java 侧 tb_user.id）。
+  var CURRENT_USER = (function () {
+    var m = /[?&]user_id=([^&#]+)/.exec(location.search || "");
+    return m ? decodeURIComponent(m[1]) : "";
+  })();
+
+  // 由 FastAPI 直接托管时走同源（不管端口多少）；单独用静态服务器或直接开文件时才找 8000
+  var API = (location.protocol === "file:" || location.port === "5173")
+    ? "http://127.0.0.1:8000"
+    : "";
+
+  // 预设问题覆盖四个出口，点哪个都能看到系统的真实行为：
+  // KB 查条款、DB 查身份、BOTH 跨券比较、REFUSE 范围外。
+  // 券名门店名都取自当前券池，不能用已下架的券——否则点了只会得到拒答。
+  // **每条都在改完后实测过两轮，稳定通过。** 换语料或改 prompt 后要重新测：
+  // 有「跨券比较」类问题（BOTH）在验证阶梯上容易转人工，进预设会当众翻车。
+  // 「小龙坎有哪些券」这类只问身份，归 DB；最后一条故意问停车，落 REFUSE，
+  // 让用户一上手就知道边界在哪（不在券范围的事我不编）。
+  var SUGGESTIONS = [
+    "小龙坎的2人餐要提前预约吗",
+    "小龙坎有哪些券",
+    "探鱼的100元代金券哪些店能用",
+    "小龙坎门店有停车位吗"
+  ];
+
+  // 开场白。写成对象而不是直接塞 innerHTML，是为了让「我是谁/能干什么/能问什么」
+  // 三段各自成段，改文案时不用碰结构。
+  //
+  // **口径是「平台客服」，不是「某家店的客服」。** 券池里 45 家店共用一个入口，
+  // 说成「这家店」会让用户以为进错了页面，也会让人指望我懂某一家店的线下业务
+  // （停车、发票、门店地址），那都不是券的范围，问了只能拒答。
+  //
+  // **不写具体店数/券数**：数字来自券池，语料一换就说过时话；客服也不该把
+  // 内部规模报给用户。能力描述只写「能做哪几件事」，不写「覆盖多少」。
+  var INTRO = {
+    title: "你好，我是平台的优惠券客服",
+    lines: [
+      "这里汇总了各家门店在售的团购券。想找哪家的券、有哪些券、是代金券还是套餐，我都能帮你查。",
+      "券里的细则我也能读给你听：多少钱抵多少、原价券后价、有效期、限购几张、什么时候能用，以及能不能叠加、要不要预约、能不能退。",
+      "已经买过的订单，把订单号发我，我告诉你它现在是什么状态、买的是哪张券。"
+    ]
+  };
+
+  var thread = document.getElementById("thread");
+  var input = document.getElementById("input");
+  var sendBtn = document.getElementById("send");
+  var suggestBox = document.getElementById("suggest");
+
+  var sessionId = null;
+  var busy = false;
+
+  /* ---------- 头像 ---------- */
+  // 内联 SVG，不引外部图片：零依赖单页，离线打开也不能裂。
+  // 机器人用浅蓝底 + 小机器人脸，用户沿用顶栏那个灰人形，视觉上是同一个人。
+  var AVATAR_BOT =
+    '<svg width="30" height="30" viewBox="0 0 30 30" fill="none">' +
+      '<rect width="30" height="30" fill="#e8f0fe"/>' +
+      '<rect x="8" y="10" width="14" height="10" rx="3.5" fill="#7fa6dd"/>' +
+      '<circle cx="12.4" cy="15" r="1.5" fill="#fff"/>' +
+      '<circle cx="17.6" cy="15" r="1.5" fill="#fff"/>' +
+      '<path d="M15 10V7.6M15 7.6a1.4 1.4 0 100-2.8 1.4 1.4 0 000 2.8z" ' +
+        'stroke="#7fa6dd" stroke-width="1.4" stroke-linecap="round"/>' +
+    '</svg>';
+
+  var AVATAR_ME =
+    '<svg width="30" height="30" viewBox="0 0 30 30" fill="none">' +
+      '<rect width="30" height="30" fill="#e9eaee"/>' +
+      '<circle cx="15" cy="11.8" r="4.2" fill="#a9afb8"/>' +
+      '<path d="M6.6 25c1.1-4.1 4.4-6.4 8.4-6.4s7.3 2.3 8.4 6.4" ' +
+        'stroke="#a9afb8" stroke-width="3.2" stroke-linecap="round"/>' +
+    '</svg>';
+
+  function avatar(kind) {
+    var s = el("span", "ava");
+    s.setAttribute("aria-hidden", "true");
+    s.innerHTML = kind === "me" ? AVATAR_ME : AVATAR_BOT;
+    return s;
+  }
+
+  /* ---------- 渲染 ---------- */
+  function el(tag, cls) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    return n;
+  }
+
+  function scrollDown() {
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  /* ---------- 开场问候 ---------- */
+  /* 只有问候，不含预设问题。预设问题在 footer 里，由 suggestions() 填充。 */
+  function intro() {
+    var row = el("div", "row bot intro");
+    row.appendChild(avatar("bot"));
+    var b = el("div", "bubble");
+
+    var h = el("div", "intro-title");
+    h.textContent = INTRO.title;
+
+    var body = el("div", "intro-body");
+    INTRO.lines.forEach(function (t) {
+      var p = el("p");
+      p.textContent = t;
+      body.appendChild(p);
+    });
+
+    b.appendChild(h);
+    b.appendChild(body);
+    row.appendChild(b);
+    thread.appendChild(row);
+    return row;
+  }
+
+  /* ---------- 预设问题（输入框上方） ---------- */
+  function suggestions() {
+    SUGGESTIONS.forEach(function (q) {
+      var c = el("button", "chip");
+      c.type = "button";
+      c.textContent = q;
+      c.addEventListener("click", function () { submit(q); });
+      suggestBox.appendChild(c);
+    });
+  }
+
+  function addUser(text) {
+    var row = el("div", "row me");
+    row.appendChild(avatar("me"));
+    var b = el("div", "bubble");
+    b.textContent = text;
+    row.appendChild(b);
+    thread.appendChild(row);
+    scrollDown();
+  }
+
+  function addBot(placeholderText) {
+    var row = el("div", "row bot");
+    row.appendChild(avatar("bot"));
+    var b = el("div", "bubble");
+    if (placeholderText) {
+      b.textContent = placeholderText;
+    } else {
+      var t = el("div", "typing");
+      t.innerHTML = "<i></i><i></i><i></i>";
+      t.setAttribute("aria-label", "正在输入");
+      b.appendChild(t);
+    }
+    row.appendChild(b);
+    thread.appendChild(row);
+    scrollDown();
+    return { row: row, bubble: b };
+  }
+
+  // 答案里的引用编号（[1] / 【1】）只对内部追溯有意义，展示时不带出来
+  function stripRefs(text) {
+    return (text || "")
+      .replace(/[【\[]\s*\d+\s*[】\]]/g, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/ +([，。！？；：、])/g, "$1")
+      .replace(/[ \t]+$/gm, "")
+      .trim();
+  }
+
+  function fillBot(node, state) {
+    var b = node.bubble;
+    b.textContent = stripRefs(state.answer) || "（无内容）";
+    scrollDown();
+  }
+
+  function fillRefused(node, state) {
+    node.bubble.classList.add("refused");
+    fillBot(node, state);
+  }
+
+  function fillError(node, message) {
+    node.bubble.classList.add("error");
+    node.bubble.textContent = message;
+    scrollDown();
+  }
+
+  /* ---------- 发送 ---------- */
+  function submit(text) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+
+    busy = true;
+    sendBtn.disabled = true;
+    input.value = "";
+    resize();
+
+    // 开口之后就收起预设问题：已经会问了，还挂着建议只是占地方。
+    // 用 hidden 而不是清空节点，需要时能原样放回来。
+    suggestBox.hidden = true;
+
+    addUser(text);
+    var node = addBot();
+
+    var body = { query: text };
+    if (sessionId) body.session_id = sessionId;
+    if (CURRENT_USER) body.user_id = CURRENT_USER;
+
+    fetch(API + "/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })
+      .then(function (r) {
+        return r.json().then(function (data) {
+          if (!r.ok) {
+            var detail = (data && data.detail) || ("HTTP " + r.status);
+            throw new Error(detail);
+          }
+          return data;
+        });
+      })
+      .then(function (state) {
+        if (state.session_id) sessionId = state.session_id;
+        if (state.refused) {
+          fillRefused(node, state);
+        } else {
+          fillBot(node, state);
+        }
+      })
+      .catch(function (err) {
+        fillError(node, "请求失败：" + (err && err.message ? err.message : err));
+      })
+      .finally(function () {
+        busy = false;
+        input.focus();
+        resize();
+      });
+  }
+
+  /* ---------- 输入框行为 ---------- */
+  function resize() {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 140) + "px";
+    sendBtn.disabled = busy || !input.value.trim();
+  }
+
+  input.addEventListener("input", resize);
+
+  input.addEventListener("keydown", function (e) {
+    // 中文输入法选词时按 Enter 只是上屏，不能当发送
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      submit(input.value);
+    }
+  });
+
+  sendBtn.addEventListener("click", function () { submit(input.value); });
+
+  document.getElementById("me-id").textContent = CURRENT_USER || "未登录";
+  intro();
+  suggestions();
+  resize();
+  input.focus();
+})();
+</script>
+</body>
+</html>

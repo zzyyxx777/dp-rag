@@ -1,0 +1,40 @@
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Java
+target/
+*.class
+*.log
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+
+# Secrets / 本地环境配置
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+**/application-local.yaml
+
+# RAG 派生产物（可由 raw 语料重新生成）
+RAG_project/src/data/build/*
+!RAG_project/src/data/build/chunks.jsonl
+!RAG_project/src/data/build/voucher_id_map.json
+RAG_project/src/data/*.db
+RAG_project/src/data/raw_v*/
+RAG_project/eval/reports/
+RAG_project/.tmpcheck/
+RAG_project/.tmpgen/
