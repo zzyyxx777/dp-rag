@@ -52,15 +52,7 @@ dp-rag 是一个面向本地生活团购券/代金券客服场景的智能问答
 
 Python 侧使用 LangGraph 编排智能客服流程：
 
-```text
-route ──CHITCHAT──▶ generate ──▶ END
-      ──REFUSE────▶ reply_refuse ──▶ END
-      ──SEARCH────▶ search ──▶ generate ──▶ verify
-                                         ├── 通过 ──▶ END
-                                         ├── 重写答案 ──▶ verify
-                                         ├── 抽取式兜底 ──▶ verify
-                                         └── 仍不通过 ──▶ 转人工回复
-```
+![RAG 流程图](docs/images/rag-flow.png)
 
 - **路由节点 `route`**：三分类判断用户问题应该走 `CHITCHAT`、`SEARCH` 还是 `REFUSE`，同时抽取门店/券名实体、生成规范化查询，并结合置信度阈值、规则兜底、池内实体覆盖层和路由缓存保证判定稳定。
 - **输入护栏**：在调用模型前通过纯函数检测提示词注入、越权身份声明等明显异常请求，命中后直接进入拒答出口；登记过的门店名、券名由数据库动态读取，避免依赖手工维护的问题词表。
